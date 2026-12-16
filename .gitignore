@@ -1,0 +1,16 @@
+node_modules/
+backup/
+output/
+temp/
+dist/
+release/
+bin/
+*.mkv
+*.mp4
+*.mov
+*.avi
+*.ts
+*.m2ts
+*.log
+.DS_Store
+Thumbs.db

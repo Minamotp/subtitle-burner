@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>字幕烧录工坊 - 内嵌字幕批量硬压工具</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">SUB BURNER</span>
+      <h1>字幕烧录工坊</h1>
+      <span class="subtitle-desc">内嵌字幕识别 · 拖拽定位 · 样式精调 · 批量硬压</span>
+    </div>
+    <div class="system-status">
+      <span id="ffmpegStatus" class="pill pill-muted">检测 FFmpeg...</span>
+      <span id="queueSummary" class="pill pill-muted">队列: 0 个视频</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Batch Queue -->
+    <section class="panel panel-left">
+      <div class="panel-header">
+        <h2>批量视频队列</h2>
+        <button id="btnClearQueue" class="btn btn-ghost btn-xs" title="清空队列">清空</button>
+      </div>
+
+      <div class="import-actions">
+        <button id="btnImportFiles" class="btn btn-primary btn-sm">导入视频文件</button>
+        <button id="btnImportFolder" class="btn btn-secondary btn-sm">导入文件夹</button>
+        <button id="btnTogglePathBox" class="btn btn-ghost btn-sm">路径导入</button>
+      </div>
+
+      <div id="pathImportBox" class="path-import-box hidden">
+        <textarea id="pathImportInput" rows="3" placeholder="粘贴视频文件或文件夹路径，每行一个...&#10;例如: D:\Videos\movie.mkv"></textarea>
+        <div class="path-import-footer">
+          <button id="btnDoPathImport" class="btn btn-primary btn-xs">识别并加入队列</button>
+          <button id="btnCancelPathBox" class="btn btn-ghost btn-xs">收起</button>
+        </div>
+      </div>
+
+      <div class="batch-rule-bar">
+        <label for="batchRuleSelect">批量字幕匹配</label>
+        <div class="batch-rule-row">
+          <select id="batchRuleSelect">
+            <option value="chs">简体中文 (优先)</option>
+            <option value="cht">繁体中文</option>
+            <option value="eng">英语字幕</option>
+            <option value="first">第一条字幕</option>
+          </select>
+          <button id="btnApplyRuleAll" class="btn btn-secondary btn-xs">应用全部</button>
+        </div>
+      </div>
+
+      <div id="queueList" class="queue-list">
+        <div class="empty-state">
+          <p>尚未导入视频</p>
+          <small>支持 MKV / MP4 / MOV 等内嵌字幕文件批量导入</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center Column: Live Visual Preview & Drag Positioning -->
+    <section class="panel panel-center">
+      <div class="panel-header">
+        <div>
+          <h2>实时预览与拖拽定位</h2>
+          <span id="activeFileMeta" class="muted-meta">请从左侧选择或导入一个视频</span>
+        </div>
+        <div class="preset-btns">
+          <button class="btn btn-ghost btn-xs" data-preset="bottom-center">底部居中</button>
+          <button class="btn btn-ghost btn-xs" data-preset="safe-bottom">底部安全区</button>
+          <button class="btn btn-ghost btn-xs" data-preset="top-center">顶部居中</button>
+          <button class="btn btn-ghost btn-xs" data-preset="center">画面正中</button>
+        </div>
+      </div>
+
+      <div class="stage-container">
+        <div id="previewStage" class="preview-stage">
+          <img id="previewFrame" class="preview-frame hidden" alt="视频帧预览" />
+          <div id="stagePlaceholder" class="stage-placeholder">
+            导入视频后可在此实时预览画面并拖拽调整字幕位置
+          </div>
+          <div id="snapGuideV" class="snap-guide-v hidden"></div>
+          <div id="snapGuideH" class="snap-guide-h hidden"></div>
+          <div id="subtitleOverlay" class="subtitle-overlay" title="按住拖拽调整字幕位置">
+            <span id="subtitleText">字幕预览效果 Subtitle Preview</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="timeline-bar">
+        <div class="timeline-controls">
+          <button id="btnPrevCue" class="btn btn-secondary btn-xs">上一条字幕</button>
+          <button id="btnNextCue" class="btn btn-secondary btn-xs">下一条字幕</button>
+          <button id="btnRefreshFrame" class="btn btn-ghost btn-xs">刷新画面</button>
+          <span id="timeLabel" class="time-label">00:00 / 00:00</span>
+          <span id="cueCounter" class="cue-counter">字幕: 0 条</span>
+        </div>
+        <input id="timeSlider" type="range" min="0" max="100" step="0.5" value="0" />
+        <div class="current-cue-box">
+          <span class="cue-tag">当前台词</span>
+          <span id="currentCuePreview" class="cue-text-inline">（拖动时间轴或点击“下一条字幕”查看真实台词）</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Style & Export Settings -->
+    <section class="panel panel-right">
+      <div class="panel-header">
+        <h2>字幕样式与导出</h2>
+        <button id="btnAutoSize" class="btn btn-ghost btn-xs" title="根据当前视频高度自动设置推荐字号">自适应字号</button>
+      </div>
+
+      <div class="scroll-controls">
+        <div class="control-group">
+          <h3>字体与排版</h3>
+          <div class="field">
+            <label for="fontSearch">筛选字体</label>
+            <input id="fontSearch" type="text" placeholder="搜索字体名，如 YaHei / 黑体 / KaiTi..." />
+          </div>
+          <div class="field">
+            <label for="fontSelect">字体选择</label>
+            <select id="fontSelect"></select>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="fontSizeInput">字号 (px) <span id="fontSizeVal" class="val-badge">84</span></label>
+              <input id="fontSizeRange" type="range" min="18" max="200" step="2" value="84" />
+            </div>
+            <div class="field field-compact">
+              <label for="fontSizeInput">精确值</label>
+              <input id="fontSizeInput" type="number" min="12" max="300" value="84" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>字体粗细</label>
+            <div class="segmented">
+              <button id="btnWeightNormal" type="button" class="seg-btn">常规</button>
+              <button id="btnWeightBold" type="button" class="seg-btn active">加粗</button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="letterSpacingRange">字距 <span id="letterSpacingVal" class="val-badge">0</span></label>
+              <input id="letterSpacingRange" type="range" min="-4" max="20" step="0.5" value="0" />
+            </div>
+            <div class="field">
+              <label for="opacityRange">不透明度 <span id="opacityVal" class="val-badge">100%</span></label>
+              <input id="opacityRange" type="range" min="20" max="100" step="5" value="100" />
+            </div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <h3>颜色、描边与阴影</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="primaryColorInput">文字颜色</label>
+              <div class="color-wrap">
+                <input id="primaryColorInput" type="color" value="#FFFFFF" />
+                <span id="primaryColorText">#FFFFFF</span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="outlineColorInput">描边颜色</label>
+              <div class="color-wrap">
+                <input id="outlineColorInput" type="color" value="#000000" />
+                <span id="outlineColorText">#000000</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="outlineWidthRange">描边粗细 <span id="outlineWidthVal" class="val-badge">4.0</span></label>
+              <input id="outlineWidthRange" type="range" min="0" max="15" step="0.5" value="4" />
+            </div>
+            <div class="field">
+              <label for="shadowDepthRange">阴影深度 <span id="shadowDepthVal" class="val-badge">1.5</span></label>
+              <input id="shadowDepthRange" type="range" min="0" max="10" step="0.5" value="1.5" />
+            </div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <h3>位置坐标 (支持画面直接拖拽)</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="posXInput">水平 X (%)</label>
+              <input id="posXInput" type="number" min="0" max="100" step="0.5" value="50" />
+            </div>
+            <div class="field">
+              <label for="posYInput">垂直 Y (%)</label>
+              <input id="posYInput" type="number" min="5" max="100" step="0.5" value="90" />
+            </div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <h3>导出与烧录参数</h3>
+          <div class="field">
+            <label for="encoderSelect">视频编码器</label>
+            <select id="encoderSelect"></select>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="qualityRange">画质 CRF/CQ <span id="qualityVal" class="val-badge">20</span></label>
+              <input id="qualityRange" type="range" min="14" max="28" step="1" value="20" />
+            </div>
+            <div class="field">
+              <label for="containerSelect">输出格式</label>
+              <select id="containerSelect">
+                <option value="mkv">MKV (保留原音轨)</option>
+                <option value="mp4">MP4 (通用兼容)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="outputDirInput">输出目录</label>
+            <div class="dir-row">
+              <input id="outputDirInput" type="text" />
+              <button id="btnPickOutputDir" class="btn btn-secondary btn-xs">浏览</button>
+            </div>
+            <label class="checkbox-line">
+              <input id="useSourceSubdirCheck" type="checkbox" />
+              <span>保存到原视频目录下的 burned 子文件夹</span>
+            </label>
+          </div>
+
+          <div class="field">
+            <label class="checkbox-line">
+              <input id="clipEnabledCheck" type="checkbox" />
+              <span>仅烧录预览片段 (快速试烧验证效果)</span>
+            </label>
+            <div id="clipOptions" class="field-row hidden">
+              <div class="field">
+                <label for="clipStartInput">起始秒数</label>
+                <input id="clipStartInput" type="number" min="0" step="1" value="0" />
+              </div>
+              <div class="field">
+                <label for="clipDurationInput">时长 (秒)</label>
+                <input id="clipDurationInput" type="number" min="5" max="600" step="1" value="20" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="export-footer">
+        <div id="batchProgressSummary" class="batch-progress-summary hidden"></div>
+        <div class="action-buttons">
+          <button id="btnStartBurn" class="btn btn-primary btn-block">开始批量烧录</button>
+          <button id="btnCancelBurn" class="btn btn-danger hidden">取消任务</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastContainer" class="toast-container"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

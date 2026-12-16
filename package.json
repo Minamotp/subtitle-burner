@@ -1,0 +1,19 @@
+{
+  "name": "subtitle-burner",
+  "version": "1.0.0",
+  "description": "Batch embedded subtitle extractor and hard-burner with visual style & position editor",
+  "main": "electron-main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:web": "node server.js",
+    "build:exe": "node scripts/build-exe.js",
+    "build:release": "node scripts/build-release.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}
